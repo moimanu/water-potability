@@ -1,0 +1,23 @@
+[project]
+name = "water-potability"
+version = "0.1.0"
+description = "Sistema de Apoio à Decisão (SAD) para classificação binária de potabilidade da água"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "joblib>=1.4.2",
+    "numpy>=2.2.0",
+    "pandas>=2.2.3",
+    "scikit-learn>=1.6.0",
+    "streamlit>=1.42.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
