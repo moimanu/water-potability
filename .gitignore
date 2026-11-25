@@ -1,0 +1,19 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data & trained artifacts (optional: keep .gitkeep if directories are tracked)
+*.joblib
+*.pkl
+
+# OS / IDE / Agent runtime caches
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.antigravity/
