@@ -10,7 +10,7 @@ from sklearn.pipeline import Pipeline
 
 from features import FEATURE_NAMES, FEATURES, TARGET_COLUMN, check_oms_alerts
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 DECISION_TREE_PATH = BASE_DIR / "models" / "decision_tree.joblib"
 LOGISTIC_REGRESSION_PATH = BASE_DIR / "models" / "logistic_regression.joblib"
 MANUAL_CASES_PATH = BASE_DIR / "data" / "manual_test_cases.csv"
@@ -78,7 +78,7 @@ def render_app() -> None:
     if not DECISION_TREE_PATH.exists() or not LOGISTIC_REGRESSION_PATH.exists():
         st.error(
             "Modelos treinados não encontrados na pasta `models/`. "
-            "Execute `uv run python train.py` antes de iniciar a interface."
+            "Execute `uv run python src/train.py` antes de iniciar a interface."
         )
         st.stop()
 

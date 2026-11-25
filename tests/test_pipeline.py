@@ -146,7 +146,7 @@ def test_gui_dropdown_loads_case_and_keeps_manual_editing() -> None:
     manual_df = pd.read_csv(MANUAL_CASES_PATH)
     first_case = manual_df.iloc[0]
 
-    app_test = AppTest.from_file(BASE_DIR / "app.py").run()
+    app_test = AppTest.from_file(BASE_DIR / "src" / "app.py").run()
     assert not app_test.exception
 
     # Seleciona o Caso 01 no dropdown e verifica preenchimento automático dos 9 campos

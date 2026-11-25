@@ -18,7 +18,7 @@ RANDOM_STATE = 42
 TEST_SIZE = 0.2
 CASES_PER_CLASS = 6
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_CSV_PATH = BASE_DIR / "data" / "water_potability.csv"
 DEFAULT_MANUAL_CASES_PATH = BASE_DIR / "data" / "manual_test_cases.csv"
 DEFAULT_MODELS_DIR = BASE_DIR / "models"
