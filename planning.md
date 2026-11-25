@@ -194,4 +194,4 @@ Checklist de decisões para o início do desenvolvimento:
    - Colocar o nome traduzido + unidade/faixa esperada ao lado de cada campo na interface (ex.: `pH (0 a 14)`, `Sólidos Dissolvidos (ppm)`, `Turbidez (NTU)`) para evitar erros de digitação nos 24 testes e facilitar a demonstração ao vivo.
 5. **Salvar o link oficial exato da base:**
    - Assim que baixar o CSV no Kaggle, registrar o link oficial nesta seção para inclusão obrigatória no relatório PDF.
-   - **Link da base (preencher ao baixar):** `[inserir URL oficial do dataset no Kaggle]`
+   - **Link da base (preencher ao baixar):** https://www.kaggle.com/datasets/adityakadiwal/water-potability
