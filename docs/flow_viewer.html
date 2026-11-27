@@ -565,6 +565,37 @@
       line-height: 1.55;
     }
 
+    .glossary-box {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .glossary-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .glossary-item {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #b7c2d1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 9px;
+    }
+
+    .glossary-term {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: #93c5fd;
+    }
+
     .side-col {
       padding: 14px 16px;
       display: flex;
@@ -695,6 +726,7 @@
           <span class="file-tag" id="detail-file-tag">-</span>
         </div>
         <p class="detail-body" id="detail-body"></p>
+        <div class="glossary-box" id="detail-glossary"></div>
       </div>
       <div class="side-col">
         <div>
@@ -1269,7 +1301,12 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Iniciar run_training()",
             file: "src/train.py",
             lines: [105, 111],
-            detail: "Ponto de entrada do pipeline de treinamento. Recebe os caminhos padrão do CSV oficial, pasta models/ e arquivo de casos manuais, delegando a leitura inicial para load_and_validate_dataset()."
+            detail: "Ponto de entrada orquestrador do pipeline offline de treinamento. Recebe os caminhos padrão para o dataset bruto (data/water_potability.csv), diretório de saída dos modelos (models/) e arquivo de casos reservados (data/manual_test_cases.csv), permitindo sobrescrita em testes automatizados. Sua primeira ação é delegar a leitura e validação estrutural do CSV para load_and_validate_dataset().",
+            glossary: [
+              { term: "Pipeline Offline", desc: "Etapa executada previamente via CLI (uv run python src/train.py) para gerar artefatos prontos antes da interface web iniciar." },
+              { term: "Path (pathlib)", desc: "Objeto de caminho multiplataforma em Python usado para compor diretórios sem depender de separadores manuais." },
+              { term: "Injeção de Caminhos", desc: "Parâmetros opcionais com valores padrão que permitem aos testes unitários usar diretórios temporários (tmp_path)." }
+            ]
           },
           {
             id: "T2",
@@ -1279,7 +1316,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "CSV oficial existe?",
             file: "src/train.py",
             lines: [29, 36],
-            detail: "Verifica se data/water_potability.csv está presente no disco antes de tentar carregar o DataFrame com pandas."
+            detail: "Antes de invocar o parser do pandas, verifica no sistema de arquivos se o arquivo esperado em csv_path realmente existe. Essa checagem antecipada evita stack traces genéricos de I/O e garante falha rápida (fail-fast) caso o repositório ainda não tenha o dataset baixado.",
+            glossary: [
+              { term: "Fail-Fast", desc: "Estratégia de validar pré-condições logo no início da função para interromper o fluxo imediatamente diante de estado inválido." },
+              { term: "csv_path.exists()", desc: "Método booleano de pathlib.Path que consulta o sistema operacional sobre a presença do arquivo no disco." }
+            ]
           },
           {
             id: "T2E",
@@ -1289,7 +1330,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "FileNotFoundError (Kaggle)",
             file: "src/train.py",
             lines: [31, 36],
-            detail: "Interrompe a execução imediatamente com instrução explícita para baixar o dataset oficial no Kaggle e salvá-lo em data/water_potability.csv."
+            detail: "Lança explicitamente FileNotFoundError contendo o caminho procurado e a URL oficial do dataset no Kaggle (adityakadiwal/water-potability), orientando o usuário a salvar o arquivo em data/water_potability.csv.",
+            glossary: [
+              { term: "FileNotFoundError", desc: "Exceção nativa do Python sinalizando que um arquivo ou diretório obrigatório não foi localizado." },
+              { term: "Dataset Kaggle", desc: "Base pública com 3.276 amostras físico-químicas de água e rótulo binário de potabilidade." }
+            ]
           },
           {
             id: "T3",
@@ -1299,7 +1344,12 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Colunas obrigatórias presentes?",
             file: "src/train.py",
             lines: [38, 47],
-            detail: "Confere se o CSV contém todas as 9 variáveis físico-químicas definidas em FEATURE_NAMES mais a coluna alvo Potability."
+            detail: "Lê o CSV com pd.read_csv() e calcula a diferença de conjuntos entre expected_columns (as 9 variáveis de FEATURE_NAMES + TARGET_COLUMN 'Potability') e as colunas encontradas no arquivo. Se todas existirem, retorna uma cópia ordenada apenas com essas colunas.",
+            glossary: [
+              { term: "FEATURE_NAMES", desc: "Lista ordenada das 9 variáveis físico-químicas (ph, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic_carbon, Trihalomethanes, Turbidity)." },
+              { term: "TARGET_COLUMN", desc: "Coluna alvo 'Potability' (1 = Potável, 0 = Não Potável) que os modelos aprendem a prever." },
+              { term: "Diferença de Conjuntos", desc: "Operação matemática (expected - atual) que identifica em O(1) médio quais colunas obrigatórias estão ausentes." }
+            ]
           },
           {
             id: "T3E",
@@ -1309,7 +1359,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "ValueError (colunas ausentes)",
             file: "src/train.py",
             lines: [40, 45],
-            detail: "Rejeita CSVs incompletos listando em ordem alfabética exatamente quais colunas obrigatórias estão faltando."
+            detail: "Rejeita CSVs corrompidos ou com cabeçalhos errados lançando ValueError, listando em ordem alfabética exatamente quais colunas obrigatórias faltam antes de qualquer processamento estatístico.",
+            glossary: [
+              { term: "ValueError", desc: "Exceção Python usada quando o arquivo existe, mas seu conteúdo ou esquema não atende ao contrato esperado." },
+              { term: "Contrato de Esquema", desc: "Garantia de que todas as etapas seguintes receberão exatamente as 9 features esperadas e a coluna alvo." }
+            ]
           },
           {
             id: "T4",
@@ -1319,7 +1373,12 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Split estratificado 80/20",
             file: "src/train.py",
             lines: [113, 123],
-            detail: "Divide X e y em 80% treino e 20% teste mantendo a proporção de classes (stratify=y_data, random_state=42) ANTES de qualquer imputação ou escalonamento para evitar data leakage."
+            detail: "Separa as features (x_data) e o alvo inteiro (y_data) e executa train_test_split com 80% para treino e 20% para teste (TEST_SIZE = 0.2). A divisão ocorre obrigatoriamente ANTES de calcular medianas ou médias/desvios-padrão, impedindo que estatísticas do conjunto de teste contaminem o treino.",
+            glossary: [
+              { term: "Data Leakage", desc: "Vazamento de informação do conjunto de teste para o treino (ex.: imputar NaN usando a mediana global antes do split), inflando métricas artificialmente." },
+              { term: "Split Estratificado", desc: "Divisão (stratify=y_data) que preserva nos subconjuntos de treino e teste exatamente a mesma proporção de amostras potáveis e não potáveis." },
+              { term: "RANDOM_STATE = 42", desc: "Semente fixa do gerador pseudoaleatório que torna a divisão 100% reproduzível entre execuções." }
+            ]
           },
           {
             id: "T5",
@@ -1329,7 +1388,12 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: ">= 6 amostras sem NaN por classe?",
             file: "src/train.py",
             lines: [50, 67],
-            detail: "Filtra apenas linhas completas (dropna) no conjunto de teste e verifica se há pelo menos CASES_PER_CLASS (6) amostras de Potável (1) e Não Potável (0)."
+            detail: "Combina x_test e y_test, remove linhas com valores ausentes (dropna) e separa os registros completos da classe 0 e da classe 1. Verifica se ambas as classes possuem ao menos CASES_PER_CLASS (6) amostras completas para montar um conjunto de teste manual equilibrado.",
+            glossary: [
+              { term: "NaN (Not a Number)", desc: "Valor ausente/nulo em colunas numéricas do DataFrame (comum em ph, Sulfate e Trihalomethanes na base original)." },
+              { term: "dropna()", desc: "Método do pandas que descarta linhas com qualquer valor nulo, garantindo casos manuais completos para preenchimento na GUI." },
+              { term: "Balanceamento 6/6", desc: "Critério de selecionar exatamente 6 amostras potáveis e 6 não potáveis para evitar viés na conferência manual." }
+            ]
           },
           {
             id: "T5E",
@@ -1339,7 +1403,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "ValueError (casos insuficientes)",
             file: "src/train.py",
             lines: [63, 67],
-            detail: "Aborta se o conjunto de teste não tiver amostras completas suficientes para montar o conjunto equilibrado de 12 casos manuais."
+            detail: "Interrompe o treinamento com ValueError se o conjunto de teste filtrado não possuir pelo menos 6 amostras completas para cada classe, impedindo a geração de um arquivo manual_test_cases.csv incompleto ou desbalanceado.",
+            glossary: [
+              { term: "Invariante de Teste", desc: "Regra estrutural exigida pelo sistema (12 casos completos e equilibrados) verificada também na suíte pytest." }
+            ]
           },
           {
             id: "T6",
@@ -1349,7 +1416,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Extrair 12 casos manuais",
             file: "src/train.py",
             lines: [69, 74, 125, 127],
-            detail: "Amostra 6 casos potáveis e 6 não potáveis do conjunto de teste (zero vazamento com o treino) e exporta para data/manual_test_cases.csv."
+            detail: "Amostra aleatoriamente (random_state=42) 6 registros potáveis e 6 não potáveis exclusivamente a partir de x_test/y_test, concatena ambos, converte Potability para inteiro e salva em data/manual_test_cases.csv. Como vêm do conjunto de teste, nenhum caso foi visto durante o fit dos modelos.",
+            glossary: [
+              { term: "Conjunto Reservado", desc: "Amostras retiradas apenas do split de teste (20%) para demonstração imparcial na interface Streamlit." },
+              { term: "sample(n=6)", desc: "Amostragem aleatória sem reposição controlada por semente fixa." }
+            ]
           },
           {
             id: "T7",
@@ -1359,7 +1430,15 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Treinar e exportar pipelines",
             file: "src/train.py",
             lines: [77, 102, 129, 140],
-            detail: "Constrói e ajusta dois pipelines scikit-learn no treino: Árvore de Decisão (SimpleImputer mediana + DecisionTree max_depth=5) e Regressão Logística (SimpleImputer + StandardScaler + LogisticRegression class_weight='balanced'), salvando ambos em models/*.joblib."
+            detail: "Constrói dois scikit-learn Pipelines encapsulando pré-processamento e classificador, ajusta ambos apenas com (x_train, y_train) e serializa os objetos prontos em models/decision_tree.joblib e models/logistic_regression.joblib.",
+            glossary: [
+              { term: "sklearn.pipeline.Pipeline", desc: "Encadeamento sequencial de transformadores (imputer, scaler) e estimador final, garantindo que o mesmo pré-processamento seja aplicado no treino e na inferência." },
+              { term: "SimpleImputer(median)", desc: "Substitui valores NaN pela mediana calculada exclusivamente no conjunto de treino." },
+              { term: "DecisionTreeClassifier", desc: "Modelo baseado em regras hierárquicas (max_depth=5 para evitar overfitting e manter interpretabilidade)." },
+              { term: "StandardScaler", desc: "Padroniza cada variável para média 0 e desvio-padrão 1, essencial para a convergência da Regressão Logística." },
+              { term: "class_weight='balanced'", desc: "Ajusta pesos inversamente proporcionais à frequência das classes na Regressão Logística para compensar desbalanceamento." },
+              { term: "joblib.dump", desc: "Serializa objetos Python com arrays NumPy grandes de forma eficiente para disco." }
+            ]
           },
           {
             id: "T8",
@@ -1371,7 +1450,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             lines: [142, 144],
             logLine: 142,
             logText: "=== Treinamento Concluído (SAD Potabilidade da Água) ===\nTotal de amostras: 3276 | Treino: 2620 | Teste: 656\nCasos manuais salvos em: data/manual_test_cases.csv (12 linhas sem NaN)",
-            detail: "Imprime no terminal o cabeçalho de conclusão, a contagem total de amostras (treino vs. teste) e o caminho do arquivo de casos manuais gerado."
+            detail: "Emite no stdout os primeiros 3 logs estruturados do treinamento: cabeçalho de conclusão, distribuição exata de amostras (total, treino e teste) e confirmação do arquivo de casos manuais gravado.",
+            glossary: [
+              { term: "stdout (print)", desc: "Saída padrão de terminal usada pelo script de treino para auditoria imediata da execução." },
+              { term: "Proporção 80/20", desc: "Em 3.276 amostras originais, resulta em 2.620 amostras para treino e 656 reservadas para teste." }
+            ]
           },
           {
             id: "T9",
@@ -1383,7 +1466,13 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             lines: [146, 158],
             logLine: 155,
             logText: "[Árvore de Decisão] Acurácia: XX.XX% | Precisão: XX.XX% | Recall: XX.XX% | F-Score: XX.XX%\n[Regressão Logística] Acurácia: XX.XX% | Precisão: XX.XX% | Recall: XX.XX% | F-Score: XX.XX%",
-            detail: "Itera pelos dois pipelines treinados, gera predições sobre x_test e imprime Acurácia, Precisão, Recall e F-Score formatados."
+            detail: "Avalia os dois pipelines recém-treinados no conjunto de teste inédito (x_test, y_test) e imprime comparativamente as 4 métricas principais de classificação binária antes de retornar o dicionário de caminhos gerados.",
+            glossary: [
+              { term: "Acurácia", desc: "Proporção total de acertos ((VP + VN) / Total) sobre as amostras de teste." },
+              { term: "Precisão", desc: "Entre as amostras previstas como Potáveis (1), quantas realmente eram potáveis (VP / (VP + FP))." },
+              { term: "Recall (Revocação)", desc: "Entre todas as amostras realmente Potáveis (1), quantas o modelo conseguiu identificar (VP / (VP + FN))." },
+              { term: "F-Score (F1)", desc: "Média harmônica entre Precisão e Recall, equilibrando falsos positivos e falsos negativos." }
+            ]
           }
         ],
         edges: [
@@ -1412,7 +1501,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Configurar página Streamlit",
             file: "src/app.py",
             lines: [66, 76],
-            detail: "Define o título e layout wide da aplicação Streamlit e renderiza o cabeçalho introdutório do SAD."
+            detail: "Inicia render_app() definindo as configurações globais da página (título da aba e layout wide) e renderizando o título e a descrição do Sistema de Apoio à Decisão.",
+            glossary: [
+              { term: "st.set_page_config", desc: "Chamada obrigatória do Streamlit que define metadados e largura da página antes de qualquer outro componente visual." },
+              { term: "SAD", desc: "Sistema de Apoio à Decisão: ferramenta interativa para auxiliar especialistas na análise de amostras de água." }
+            ]
           },
           {
             id: "A2",
@@ -1422,7 +1515,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Arquivos .joblib existem?",
             file: "src/app.py",
             lines: [78, 83],
-            detail: "Valida a existência de decision_tree.joblib e logistic_regression.joblib na pasta models/ antes de carregar os estimadores."
+            detail: "Verifica se ambos os arquivos binários treinados (decision_tree.joblib e logistic_regression.joblib) estão presentes na pasta models/ antes de prosseguir com a carga em memória.",
+            glossary: [
+              { term: "Artefato .joblib", desc: "Arquivo serializado contendo o Pipeline completo (pré-processamento + modelo treinado) gerado por src/train.py." },
+              { term: "Guarda de Inicialização", desc: "Verificação defensiva que impede falhas tardias ao tentar rodar inferência sem modelos disponíveis." }
+            ]
           },
           {
             id: "A2E",
@@ -1432,7 +1529,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "st.error() + st.stop()",
             file: "src/app.py",
             lines: [79, 83],
-            detail: "Exibe alerta de erro na interface orientando o usuário a executar `uv run python src/train.py` e interrompe a renderização."
+            detail: "Renderiza um alerta vermelho amigável na interface instruindo o usuário a executar `uv run python src/train.py` e chama st.stop() para encerrar o ciclo de execução da página sem exceções.",
+            glossary: [
+              { term: "st.stop()", desc: "Comando do Streamlit que interrompe imediatamente a renderização do script atual mantendo a mensagem de erro visível." }
+            ]
           },
           {
             id: "A3",
@@ -1442,7 +1542,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Carregar modelos em cache",
             file: "src/app.py",
             lines: [22, 28, 85, 85],
-            detail: "Usa @st.cache_resource para carregar os dois pipelines uma única vez na memória do servidor Streamlit."
+            detail: "Invoca load_models(), decorada com @st.cache_resource, para desserializar os dois pipelines uma única vez e compartilhá-los em memória entre todos os reruns do usuário.",
+            glossary: [
+              { term: "@st.cache_resource", desc: "Decorador do Streamlit ideal para objetos pesados e imutáveis (modelos de ML), evitando recarregamento do disco a cada interação." },
+              { term: "Rerun", desc: "Modelo reativo do Streamlit onde o script inteiro é reexecutado de cima a baixo sempre que um widget muda de valor." }
+            ]
           },
           {
             id: "A4",
@@ -1452,7 +1556,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "manual_test_cases.csv existe?",
             file: "src/app.py",
             lines: [31, 46, 86, 86],
-            detail: "Tenta ler os 12 casos de teste pré-selecionados do conjunto de teste para popular o dropdown opcional."
+            detail: "Chama load_manual_cases() para checar se data/manual_test_cases.csv existe. Caso exista, lê as 12 linhas e constrói um dicionário mapeando rótulos legíveis (ex.: 'Caso 01 — Rótulo Real: Potável (1)') para cada Series.",
+            glossary: [
+              { term: "Degradação Graciosa", desc: "Se o CSV de casos manuais não existir, a função retorna {} e a aplicação continua funcionando normalmente no modo manual." },
+              { term: "pd.Series", desc: "Estrutura unidimensional do pandas representando uma linha completa (as 9 features + o rótulo real) de um caso de teste." }
+            ]
           },
           {
             id: "A5",
@@ -1462,7 +1570,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Somente entrada livre",
             file: "src/app.py",
             lines: [107, 108],
-            detail: "Caso o CSV de casos manuais não exista, oculta o dropdown e mantém selected_case_label como preenchimento manual livre."
+            detail: "Quando cases_lookup está vazio, omite o st.selectbox de casos pré-carregados e fixa selected_case_label em FREE_INPUT_OPTION ('Preenchimento manual livre').",
+            glossary: [
+              { term: "FREE_INPUT_OPTION", desc: "Constante que representa o modo em que o usuário digita livremente todos os 9 parâmetros sem vínculo com o CSV." }
+            ]
           },
           {
             id: "A4B",
@@ -1472,7 +1583,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Exibir dropdown de casos",
             file: "src/app.py",
             lines: [98, 106],
-            detail: "Monta o st.selectbox com a opção livre e os 12 casos rotulados, associando apply_selected_case ao evento on_change."
+            detail: "Renderiza o st.selectbox com a opção livre seguida dos 12 casos reservados e registra o callback apply_selected_case() no evento on_change.",
+            glossary: [
+              { term: "Callback on_change", desc: "Função executada pelo Streamlit imediatamente antes do rerun quando o usuário seleciona uma nova opção no dropdown." },
+              { term: "apply_selected_case", desc: "Copia os 9 valores numéricos da linha escolhida para as chaves input_<feature> no st.session_state." }
+            ]
           },
           {
             id: "A6",
@@ -1482,7 +1597,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Inicializar 9 inputs no estado",
             file: "src/app.py",
             lines: [49, 54, 87, 87],
-            detail: "Garante que todas as 9 chaves input_<feature> existam em st.session_state com seus valores padrão definidos em src/features.py."
+            detail: "Percorre FEATURES (definido em src/features.py) e inicializa cada chave input_<feature> em st.session_state com seu valor default caso ainda não exista, preservando edições quando o usuário alterna entre Árvore de Decisão e Regressão Logística.",
+            glossary: [
+              { term: "st.session_state", desc: "Dicionário persistente da sessão do usuário no Streamlit que sobrevive entre reruns da página." },
+              { term: "Preservação de Estado", desc: "Garante que trocar o método de classificação no radio button não apague os parâmetros físico-químicos digitados." }
+            ]
           },
           {
             id: "A7",
@@ -1492,7 +1611,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Caso preset selecionado?",
             file: "src/app.py",
             lines: [57, 63, 134, 148],
-            detail: "Quando um caso preset está ativo, compara os 9 valores atuais com a linha original do CSV para saber se o usuário manteve ou editou os parâmetros."
+            detail: "Após ler os 9 inputs atuais, verifica se há um caso do dropdown selecionado e compara todos os 9 campos com a linha original usando np.isclose(..., atol=1e-4) para saber se os valores ainda correspondem ao preset.",
+            glossary: [
+              { term: "np.isclose(atol=1e-4)", desc: "Comparação de ponto flutuante com tolerância de 0,0001 para evitar falsas diferenças causadas por arredondamento de exibição." },
+              { term: "Preset", desc: "Caso pré-preenchido a partir de manual_test_cases.csv para agilizar testes e demonstrações." }
+            ]
           },
           {
             id: "A7S",
@@ -1502,7 +1625,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Mostrar referência visual",
             file: "src/app.py",
             lines: [140, 146],
-            detail: "Exibe o rótulo real do caso (Potável/Não Potável) apenas como legenda de conferência visual, sem enviá-lo ao modelo."
+            detail: "Exibe uma legenda discreta informando o rótulo real da amostra (Potável ou Não Potável) apenas para conferência visual do avaliador (VP/FP/VN/FN), deixando explícito que esse rótulo nunca é enviado ao modelo.",
+            glossary: [
+              { term: "VP / FP / VN / FN", desc: "Verdadeiro Positivo, Falso Positivo, Verdadeiro Negativo e Falso Negativo: os 4 desfechos da matriz de confusão." }
+            ]
           },
           {
             id: "A8",
@@ -1512,7 +1638,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Renderizar grid de inputs",
             file: "src/app.py",
             lines: [115, 132],
-            detail: "Distribui os 9 campos numéricos em 3 colunas com limites mínimo/máximo, passo e faixa de referência OMS no rótulo."
+            detail: "Organiza os 9 campos numéricos em 3 colunas responsivas (index % 3). Cada st.number_input aplica os limites min_val/max_val, incremento step, 4 casas decimais e exibe unidade e faixa de referência da OMS no rótulo.",
+            glossary: [
+              { term: "st.columns(3)", desc: "Layout em grade de 3 colunas que distribui os 9 parâmetros em 3 linhas equilibradas." },
+              { term: "FeatureMetadata", desc: "TypedDict em src/features.py que centraliza chave, nome, unidade, limites e faixa OMS de cada variável." }
+            ]
           }
         ],
         edges: [
@@ -1542,7 +1672,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Botão Classificar clicado?",
             file: "src/app.py",
             lines: [151, 153],
-            detail: "Avalia se o usuário disparou uma nova classificação neste ciclo de rerun do Streamlit."
+            detail: "Avalia o retorno booleano de st.button('Classificar'). No Streamlit, esse valor só é True no exato rerun disparado pelo clique do usuário.",
+            glossary: [
+              { term: "Gatilho de Inferência", desc: "Impede que os modelos rodem a cada tecla digitada, executando a predição apenas sob demanda explícita." }
+            ]
           },
           {
             id: "I2",
@@ -1552,7 +1685,12 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Rodar predict e predict_proba",
             file: "src/app.py",
             lines: [154, 166],
-            detail: "Monta um DataFrame de 1 linha na ordem exata de FEATURE_NAMES, executa o pipeline escolhido e salva classe, probabilidades, snapshot e alertas OMS em session_state['last_classification']."
+            detail: "Seleciona o pipeline ativo, monta um DataFrame de 1 linha respeitando a ordem exata de FEATURE_NAMES, executa predict() e predict_proba(), calcula os alertas OMS e grava tudo junto com um snapshot dos inputs em session_state['last_classification'].",
+            glossary: [
+              { term: "predict()", desc: "Retorna a classe binária prevista (0 = Não Potável ou 1 = Potável) pelo pipeline." },
+              { term: "predict_proba()", desc: "Retorna o par de probabilidades [P(classe 0), P(classe 1)] somando 1,0." },
+              { term: "inputs_snapshot", desc: "Cópia congelada dos 9 parâmetros usados na última inferência, usada depois para detectar edições não classificadas." }
+            ]
           },
           {
             id: "I3",
@@ -1562,7 +1700,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Existe resultado anterior?",
             file: "src/app.py",
             lines: [168, 169],
-            detail: "Se o botão não foi clicado agora, verifica se já há uma classificação armazenada no session_state para exibir."
+            detail: "Quando o rerun não veio do botão Classificar (por exemplo, ao editar um campo ou trocar o modelo), verifica se já há uma classificação prévia salva em st.session_state['last_classification'].",
+            glossary: [
+              { term: "last_classification", desc: "Dicionário persistido na sessão contendo modelo utilizado, classe prevista, probabilidades, snapshot e alertas." }
+            ]
           },
           {
             id: "I4",
@@ -1572,7 +1713,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Modelo ou inputs alterados?",
             file: "src/app.py",
             lines: [170, 178],
-            detail: "Compara o snapshot salvo com o modelo e valores atuais nos campos para detectar resultados desatualizados (stale)."
+            detail: "Compara o estado atual (selected_model_name e current_inputs) com o snapshot armazenado em result. Se qualquer parâmetro ou o método selecionado tiver mudado desde o último clique em Classificar, marca o resultado como desatualizado (stale).",
+            glossary: [
+              { term: "Estado Stale (Desatualizado)", desc: "Condição em que os dados exibidos na tela não correspondem mais aos parâmetros atualmente preenchidos nos campos." }
+            ]
           },
           {
             id: "I4S",
@@ -1582,7 +1726,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Pedir nova classificação",
             file: "src/app.py",
             lines: [174, 178],
-            detail: "Mostra st.info avisando que o método ou algum parâmetro mudou e solicitando clique em Classificar para atualizar o diagnóstico."
+            detail: "Oculta o resultado antigo para evitar interpretações equivocadas e exibe um aviso informativo (st.info) pedindo para o usuário clicar novamente em Classificar.",
+            glossary: [
+              { term: "Prevenção de Erro Clínico/Decisão", desc: "Evita que o usuário leia um diagnóstico antigo achando que ele já reflete o novo parâmetro editado." }
+            ]
           },
           {
             id: "I5",
@@ -1592,7 +1739,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "predicted_class == 1?",
             file: "src/app.py",
             lines: [181, 197],
-            detail: "Ramifica a apresentação visual da predição e calcula a confiança do modelo com base na probabilidade da classe prevista."
+            detail: "Inspeciona a classe prevista salva no resultado válido e seleciona como confiança do modelo a probabilidade correspondente à classe vencedora (prob_potable se 1, prob_non_potable se 0).",
+            glossary: [
+              { term: "Confiança do Modelo", desc: "Probabilidade estimada pelo classificador para a classe escolhida, exibida em percentual (0% a 100%)." }
+            ]
           },
           {
             id: "I5P",
@@ -1602,7 +1752,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Exibir POTÁVEL (Classe 1)",
             file: "src/app.py",
             lines: [188, 192, 199, 208],
-            detail: "Renderiza banner verde de sucesso (st.success) com confiança e os 3 cards de métricas (método e probabilidades)."
+            detail: "Exibe banner verde (st.success) destacando 'POTÁVEL (Classe 1)' e a confiança percentual, seguido por 3 cards de métricas mostrando o método usado e as probabilidades de ambas as classes.",
+            glossary: [
+              { term: "st.metric", desc: "Componente visual de cartão numérico do Streamlit usado para destacar método, P(Potável) e P(Não Potável)." }
+            ]
           },
           {
             id: "I5N",
@@ -1612,7 +1765,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Exibir NÃO POTÁVEL (Classe 0)",
             file: "src/app.py",
             lines: [193, 208],
-            detail: "Renderiza banner vermelho (st.error) com confiança e os 3 cards de métricas (método e probabilidades)."
+            detail: "Exibe banner vermelho (st.error) destacando 'NÃO POTÁVEL (Classe 0)' e a confiança percentual, acompanhado dos mesmos 3 cards de métricas comparativas.",
+            glossary: [
+              { term: "Classe 0 (Não Potável)", desc: "Indicação do modelo de que a amostra analisada não atende ao padrão aprendido de água potável." }
+            ]
           },
           {
             id: "I6",
@@ -1622,7 +1778,11 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Validar faixas OMS",
             file: "src/features.py",
             lines: [125, 137],
-            detail: "check_oms_alerts() percorre todas as 9 features em FEATURES e verifica se cada valor está fora do intervalo oms_range (min, max)."
+            detail: "A função check_oms_alerts() percorre todas as 9 variáveis em FEATURES e compara cada valor informado contra seu intervalo normativo (oms_min, oms_max), montando mensagens descritivas para cada desvio encontrado.",
+            glossary: [
+              { term: "Faixas de Referência (OMS/EPA)", desc: "Limites individuais recomendados pela Organização Mundial da Saúde (ex.: pH 6,5–8,5; Turbidez até 5,0 NTU; Trihalometanos até 80 μg/L)." },
+              { term: "Regra Determinística", desc: "Verificação objetiva baseada em limites fixos, complementar e independente da predição probabilística do modelo de ML." }
+            ]
           },
           {
             id: "I7",
@@ -1632,7 +1792,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Há parâmetros fora da OMS?",
             file: "src/app.py",
             lines: [210, 222],
-            detail: "Decide entre exibir mensagem de conformidade total ou listar individualmente cada parâmetro fora da faixa recomendada."
+            detail: "Verifica se a lista alerts gerada na classificação atual está vazia ou contém desvios individuais em relação aos padrões da OMS.",
+            glossary: [
+              { term: "Diagnóstico Híbrido", desc: "Combina a classificação estatística multivariada (ML) com alertas individuais explicáveis por parâmetro." }
+            ]
           },
           {
             id: "I7OK",
@@ -1642,7 +1805,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Conformidade total OMS",
             file: "src/app.py",
             lines: [212, 215],
-            detail: "Exibe st.info confirmando que todos os 9 parâmetros inseridos estão dentro das faixas de referência da OMS."
+            detail: "Exibe st.info confirmando que todos os 9 parâmetros físico-químicos informados estão dentro das respectivas faixas individuais recomendadas pela OMS.",
+            glossary: [
+              { term: "Conformidade Individual", desc: "Indica que nenhuma das 9 variáveis isoladas ultrapassou os limites normativos, embora o modelo de ML possa considerar interações entre elas." }
+            ]
           },
           {
             id: "I7W",
@@ -1652,7 +1818,10 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
             label: "Listar alertas por parâmetro",
             file: "src/app.py",
             lines: [216, 222],
-            detail: "Exibe st.warning com a contagem de desvios e renderiza um item em lista para cada alerta gerado."
+            detail: "Exibe st.warning indicando a quantidade total de parâmetros fora da faixa e lista cada um com seu nome, valor medido, unidade e o limite oficial esperado.",
+            glossary: [
+              { term: "Explicabilidade", desc: "Permite ao operador identificar imediatamente quais variáveis físico-químicas causaram alertas normativos na amostra." }
+            ]
           }
         ],
         edges: [
@@ -1987,6 +2156,28 @@ def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
       $("#detail-title").textContent = `${node.id} — ${node.label}`;
       $("#detail-file-tag").textContent = `${node.file} (${formatLineRanges(node.lines)})`;
       $("#detail-body").textContent = node.detail;
+
+      const glossaryEl = $("#detail-glossary");
+      if (node.glossary && node.glossary.length > 0) {
+        glossaryEl.style.display = "flex";
+        glossaryEl.innerHTML = `
+          <div class="section-label">Glossário do Passo</div>
+          <div class="glossary-list">
+            ${node.glossary.map(item => `
+              <div class="glossary-item">
+                <span class="glossary-term">${escapeHtml(item.term)}:</span>
+                <span>${escapeHtml(item.desc)}</span>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        glossaryEl.style.display = "none";
+        glossaryEl.innerHTML = "";
+      }
+
+      const detailCol = $(".detail-col");
+      if (detailCol) detailCol.scrollTop = 0;
 
       const logEl = $("#detail-log");
       if (node.logLine) {
