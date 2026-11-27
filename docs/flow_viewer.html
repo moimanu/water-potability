@@ -1,0 +1,2156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Water Potability — Fluxos de Decisão e Código-Fonte</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --surface: #12151b;
+      --surface-2: #181c24;
+      --border: #252b36;
+      --border-strong: #343d4d;
+      --text: #e6ebf2;
+      --muted: #8b95a5;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --green: #10b981;
+      --code-kw: #c084fc;
+      --code-str: #86efac;
+      --code-com: #64748b;
+      --code-fn: #fbbf24;
+      --radius: 6px;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    *::-webkit-scrollbar {
+      display: none;
+    }
+
+    html, body {
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 48px minmax(0, 1fr) 236px;
+      background: var(--bg);
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      min-width: 0;
+    }
+
+    .brand-and-tabs {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      overflow-x: auto;
+    }
+
+    .brand {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+      padding-right: 10px;
+      border-right: 1px solid var(--border);
+    }
+
+    .flow-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .tab-btn.active {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+
+    .nav-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: #1f2530;
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-amber {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    .btn-amber:hover:not(:disabled) {
+      border-color: var(--amber);
+      background: var(--amber-soft);
+    }
+
+    .step-counter {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 6px;
+      min-width: 44px;
+      text-align: center;
+    }
+
+    /* Main Split */
+    .main-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      background: var(--bg);
+    }
+
+    .panel-left {
+      border-right: 1px solid var(--border);
+    }
+
+    .panel-header {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .zoom-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .zoom-btn {
+      padding: 2px 8px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+
+    /* Flowchart Board */
+    #flow-board {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      cursor: grab;
+      user-select: none;
+      background-color: var(--bg);
+      background-image: radial-gradient(#242a35 1px, transparent 1px);
+      background-size: 18px 18px;
+      padding: 24px;
+    }
+
+    #flow-board.grabbing {
+      cursor: grabbing;
+    }
+
+    #flow-zoom-wrap {
+      position: relative;
+      transform-origin: top left;
+    }
+
+    #flow-canvas {
+      position: relative;
+      transform-origin: top left;
+    }
+
+    #flow-svg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .flow-edge {
+      fill: none;
+      stroke: #3c4657;
+      stroke-width: 1.6;
+      transition: stroke 0.15s, stroke-width 0.15s;
+    }
+
+    .flow-edge.active-edge {
+      stroke: var(--accent);
+      stroke-width: 2.2;
+    }
+
+    .edge-label-bg {
+      fill: var(--bg);
+      stroke: var(--border);
+      stroke-width: 1;
+    }
+
+    .edge-label-bg.active-edge-label {
+      stroke: var(--accent);
+    }
+
+    .edge-label-text {
+      fill: var(--muted);
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 600;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+
+    .edge-label-text.active-edge-label {
+      fill: #93c5fd;
+    }
+
+    .flow-node {
+      position: absolute;
+      width: 196px;
+      min-height: 64px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+    }
+
+    .flow-node:hover {
+      background: var(--surface-2);
+      border-color: #526075;
+    }
+
+    .flow-node.type-decision {
+      border-style: dashed;
+    }
+
+    .flow-node.type-error {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.06);
+    }
+
+    .flow-node.has-log {
+      border-left: 3.5px solid var(--amber);
+    }
+
+    .flow-node.selected {
+      border-color: var(--accent);
+      background: #162032;
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .flow-node.type-error.selected {
+      border-color: var(--red);
+      box-shadow: 0 0 0 2px var(--red-soft);
+    }
+
+    .node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .node-id {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .node-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      letter-spacing: 0.04em;
+    }
+
+    .badge-dec {
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+    }
+
+    .badge-err {
+      background: var(--red-soft);
+      color: #fca5a5;
+    }
+
+    .badge-log {
+      background: var(--amber-soft);
+      color: #fcd34d;
+    }
+
+    .node-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.3;
+    }
+
+    /* Code Viewer */
+    .file-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      min-width: 0;
+    }
+
+    .file-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .file-tab:hover {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .file-tab.active {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+
+    .file-tab .target-dot {
+      display: none;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .file-tab.has-target .target-dot {
+      display: inline-block;
+    }
+
+    #code-scroll {
+      flex: 1;
+      overflow: auto;
+      background: #0d1015;
+      padding: 10px 0;
+    }
+
+    .code-lines {
+      display: flex;
+      flex-direction: column;
+      width: max-content;
+      min-width: 100%;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: stretch;
+      white-space: nowrap;
+      padding: 0 14px 0 0;
+    }
+
+    .code-line.hl {
+      background: rgba(59, 130, 246, 0.16);
+    }
+
+    .code-line.hl-log {
+      background: rgba(245, 158, 11, 0.18);
+    }
+
+    .code-gutter {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      width: 82px;
+      padding-right: 12px;
+      color: #4f5b6e;
+      user-select: none;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    .code-line.hl .code-gutter,
+    .code-line.hl-log .code-gutter {
+      color: var(--text);
+    }
+
+    .gutter-log {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: var(--amber-soft);
+      color: #fcd34d;
+      letter-spacing: 0.04em;
+    }
+
+    .code-text {
+      white-space: pre;
+      flex-shrink: 0;
+      color: #d7dee8;
+    }
+
+    .tok-com { color: var(--code-com); font-style: italic; }
+    .tok-str { color: var(--code-str); }
+    .tok-kw  { color: var(--code-kw); font-weight: 500; }
+    .tok-fn  { color: var(--code-fn); font-weight: 600; }
+
+    /* Bottom Explanation Panel */
+    .bottom-panel {
+      height: 236px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .detail-col {
+      padding: 14px 16px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      min-width: 0;
+    }
+
+    .detail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .detail-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .file-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #93c5fd;
+      background: var(--accent-soft);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      padding: 2px 8px;
+      border-radius: var(--radius);
+      white-space: nowrap;
+    }
+
+    .detail-body {
+      color: #c5cedb;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .side-col {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      min-width: 0;
+    }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .log-box {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .log-box.has-log {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.08);
+      color: #fde68a;
+    }
+
+    .transitions-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .trans-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .trans-btn:hover {
+      border-color: var(--accent);
+      background: #1a2436;
+    }
+
+    .trans-edge-lbl {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #93c5fd;
+      background: var(--accent-soft);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    .empty-transitions {
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-and-tabs">
+        <span class="brand">Water Potability</span>
+        <nav class="flow-tabs" id="flow-tabs" aria-label="Fluxos de decisão"></nav>
+      </div>
+      <div class="nav-controls">
+        <button type="button" class="btn" id="btn-prev" aria-label="Passo anterior">Anterior</button>
+        <span class="step-counter" id="step-counter">1/1</span>
+        <button type="button" class="btn" id="btn-next" aria-label="Próximo passo">Proximo</button>
+        <button type="button" class="btn btn-amber" id="btn-next-log" aria-label="Ir para o próximo log">Proximo Log</button>
+      </div>
+    </header>
+
+    <main class="main-split">
+      <section class="panel panel-left" aria-label="Fluxograma de decisão">
+        <div class="panel-header">
+          <span class="panel-title">Fluxograma de Decisão</span>
+          <div class="zoom-controls">
+            <button type="button" class="btn zoom-btn" id="zoom-out" aria-label="Reduzir zoom">-</button>
+            <button type="button" class="btn zoom-btn" id="zoom-reset" aria-label="Resetar zoom">100%</button>
+            <button type="button" class="btn zoom-btn" id="zoom-in" aria-label="Aumentar zoom">+</button>
+          </div>
+        </div>
+        <div id="flow-board">
+          <div id="flow-zoom-wrap">
+            <div id="flow-canvas">
+              <svg id="flow-svg"></svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Visualizador de código-fonte">
+        <div class="panel-header">
+          <div class="file-tabs" id="file-tabs" role="tablist" aria-label="Arquivos de código-fonte"></div>
+        </div>
+        <div id="code-scroll">
+          <div class="code-lines" id="code-lines"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bottom-panel" aria-label="Detalhes do passo selecionado">
+      <div class="detail-col">
+        <div class="detail-head">
+          <h2 class="detail-title" id="detail-title">-</h2>
+          <span class="file-tag" id="detail-file-tag">-</span>
+        </div>
+        <p class="detail-body" id="detail-body"></p>
+      </div>
+      <div class="side-col">
+        <div>
+          <div class="section-label">Log Emitido</div>
+          <div class="log-box" id="detail-log">Nenhum log emitido neste passo.</div>
+        </div>
+        <div>
+          <div class="section-label">Transições</div>
+          <div class="transitions-list" id="detail-transitions"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const FILES = {
+      "src/train.py": `"""Pipeline de treinamento anti-data leakage e extração dos 12 casos de teste manual."""
+
+from pathlib import Path
+
+import joblib
+import pandas as pd
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+from features import FEATURE_NAMES, TARGET_COLUMN
+
+RANDOM_STATE = 42
+TEST_SIZE = 0.2
+CASES_PER_CLASS = 6
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_CSV_PATH = BASE_DIR / "data" / "water_potability.csv"
+DEFAULT_MANUAL_CASES_PATH = BASE_DIR / "data" / "manual_test_cases.csv"
+DEFAULT_MODELS_DIR = BASE_DIR / "models"
+
+KAGGLE_DATASET_URL = "https://www.kaggle.com/datasets/adityakadiwal/water-potability"
+
+
+def load_and_validate_dataset(csv_path: Path) -> pd.DataFrame:
+    """Carrega o CSV oficial e valida a existência das 9 variáveis de entrada e do alvo."""
+    if not csv_path.exists():
+        raise FileNotFoundError(
+            f"Dataset não encontrado em '{csv_path}'. "
+            f"Baixe o arquivo oficial no Kaggle ({KAGGLE_DATASET_URL}) "
+            f"e salve-o em 'data/water_potability.csv'."
+        )
+
+    dataframe = pd.read_csv(csv_path)
+    expected_columns = set(FEATURE_NAMES + [TARGET_COLUMN])
+    missing_columns = expected_columns - set(dataframe.columns)
+    if missing_columns:
+        missing_sorted = ", ".join(sorted(missing_columns))
+        raise ValueError(
+            f"O arquivo '{csv_path}' não contém as colunas obrigatórias: {missing_sorted}."
+        )
+
+    return dataframe[FEATURE_NAMES + [TARGET_COLUMN]].copy()
+
+
+def extract_manual_test_cases(
+    x_test: pd.DataFrame,
+    y_test: pd.Series,
+    cases_per_class: int = CASES_PER_CLASS,
+) -> pd.DataFrame:
+    """Seleciona casos completos (sem NaN) do conjunto de teste, equilibrados entre 0 e 1."""
+    test_combined = x_test.copy()
+    test_combined[TARGET_COLUMN] = y_test
+
+    complete_cases = test_combined.dropna()
+    non_potable = complete_cases[complete_cases[TARGET_COLUMN] == 0]
+    potable = complete_cases[complete_cases[TARGET_COLUMN] == 1]
+
+    if len(non_potable) < cases_per_class or len(potable) < cases_per_class:
+        raise ValueError(
+            f"Conjunto de teste não possui ao menos {cases_per_class} amostras completas "
+            "por classe para os testes manuais."
+        )
+
+    sampled_non_potable = non_potable.sample(n=cases_per_class, random_state=RANDOM_STATE)
+    sampled_potable = potable.sample(n=cases_per_class, random_state=RANDOM_STATE)
+
+    manual_cases = pd.concat([sampled_potable, sampled_non_potable], axis=0).reset_index(drop=True)
+    manual_cases[TARGET_COLUMN] = manual_cases[TARGET_COLUMN].astype(int)
+    return manual_cases
+
+
+def build_decision_tree_pipeline() -> Pipeline:
+    """Cria o pipeline da Árvore de Decisão com imputação por mediana."""
+    return Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("classifier", DecisionTreeClassifier(max_depth=5, random_state=RANDOM_STATE)),
+        ]
+    )
+
+
+def build_logistic_regression_pipeline() -> Pipeline:
+    """Cria o pipeline da Regressão Logística com imputação, padronização e pesos balanceados."""
+    return Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler()),
+            (
+                "classifier",
+                LogisticRegression(
+                    class_weight="balanced",
+                    max_iter=1000,
+                    random_state=RANDOM_STATE,
+                ),
+            ),
+        ]
+    )
+
+
+def run_training(
+    csv_path: Path = DEFAULT_CSV_PATH,
+    models_dir: Path = DEFAULT_MODELS_DIR,
+    manual_cases_path: Path = DEFAULT_MANUAL_CASES_PATH,
+) -> dict[str, Path]:
+    """Executa o fluxo completo de split estratificado, extração de casos e treino dos modelos."""
+    dataframe = load_and_validate_dataset(csv_path)
+
+    x_data = dataframe[FEATURE_NAMES]
+    y_data = dataframe[TARGET_COLUMN].astype(int)
+
+    # Divisão estratificada ANTES de qualquer imputação ou escalonamento (evita data leakage)
+    x_train, x_test, y_train, y_test = train_test_split(
+        x_data,
+        y_data,
+        test_size=TEST_SIZE,
+        stratify=y_data,
+        random_state=RANDOM_STATE,
+    )
+
+    manual_cases = extract_manual_test_cases(x_test, y_test)
+    manual_cases_path.parent.mkdir(parents=True, exist_ok=True)
+    manual_cases.to_csv(manual_cases_path, index=False)
+
+    decision_tree_pipeline = build_decision_tree_pipeline()
+    decision_tree_pipeline.fit(x_train, y_train)
+
+    logistic_regression_pipeline = build_logistic_regression_pipeline()
+    logistic_regression_pipeline.fit(x_train, y_train)
+
+    models_dir.mkdir(parents=True, exist_ok=True)
+    decision_tree_path = models_dir / "decision_tree.joblib"
+    logistic_regression_path = models_dir / "logistic_regression.joblib"
+
+    joblib.dump(decision_tree_pipeline, decision_tree_path)
+    joblib.dump(logistic_regression_pipeline, logistic_regression_path)
+
+    print("=== Treinamento Concluído (SAD Potabilidade da Água) ===")
+    print(f"Total de amostras: {len(dataframe)} | Treino: {len(x_train)} | Teste: {len(x_test)}")
+    print(f"Casos manuais salvos em: {manual_cases_path} ({len(manual_cases)} linhas sem NaN)")
+
+    for label, model in [
+        ("Árvore de Decisão", decision_tree_pipeline),
+        ("Regressão Logística", logistic_regression_pipeline),
+    ]:
+        predictions = model.predict(x_test)
+        acc = accuracy_score(y_test, predictions)
+        prec = precision_score(y_test, predictions, zero_division=0)
+        rec = recall_score(y_test, predictions, zero_division=0)
+        f1 = f1_score(y_test, predictions, zero_division=0)
+        print(
+            f"[{label}] Acurácia: {acc:.2%} | Precisão: {prec:.2%} | "
+            f"Recall: {rec:.2%} | F-Score: {f1:.2%}"
+        )
+
+    return {
+        "decision_tree": decision_tree_path,
+        "logistic_regression": logistic_regression_path,
+        "manual_cases": manual_cases_path,
+    }
+
+
+if __name__ == "__main__":
+    run_training()`,
+
+      "src/app.py": `"""Interface gráfica em Streamlit para o SAD de Classificação de Potabilidade da Água."""
+
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import streamlit as st
+from sklearn.pipeline import Pipeline
+
+from features import FEATURE_NAMES, FEATURES, TARGET_COLUMN, check_oms_alerts
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DECISION_TREE_PATH = BASE_DIR / "models" / "decision_tree.joblib"
+LOGISTIC_REGRESSION_PATH = BASE_DIR / "models" / "logistic_regression.joblib"
+MANUAL_CASES_PATH = BASE_DIR / "data" / "manual_test_cases.csv"
+
+MODEL_OPTIONS = ("Árvore de Decisão", "Regressão Logística")
+FREE_INPUT_OPTION = "Preenchimento manual livre"
+
+
+@st.cache_resource
+def load_models() -> dict[str, Pipeline]:
+    """Carrega em cache os pipelines exportados pelo script de treinamento."""
+    return {
+        "Árvore de Decisão": joblib.load(DECISION_TREE_PATH),
+        "Regressão Logística": joblib.load(LOGISTIC_REGRESSION_PATH),
+    }
+
+
+def load_manual_cases(csv_path: Path = MANUAL_CASES_PATH) -> dict[str, pd.Series]:
+    """Lê os casos de teste manual e monta o dicionário de opções para o dropdown."""
+    if not csv_path.exists():
+        return {}
+
+    dataframe = pd.read_csv(csv_path)
+    cases: dict[str, pd.Series] = {}
+    for idx, row in dataframe.iterrows():
+        real_class = int(row[TARGET_COLUMN])
+        real_label = "Potável (1)" if real_class == 1 else "Não Potável (0)"
+        option_label = (
+            f"Caso {int(idx) + 1:02d} — Rótulo Real: {real_label} "
+            f"(pH={row['ph']:.2f}, Dureza={row['Hardness']:.1f})"
+        )
+        cases[option_label] = row
+    return cases
+
+
+def initialize_input_state() -> None:
+    """Inicializa os 9 campos no session_state para preservar valores ao trocar de modelo."""
+    for feature in FEATURES:
+        state_key = f"input_{feature['key']}"
+        if state_key not in st.session_state:
+            st.session_state[state_key] = float(feature["default"])
+
+
+def apply_selected_case(cases_lookup: dict[str, pd.Series]) -> None:
+    """Preenche os 9 campos no session_state quando um caso predefinido é escolhido."""
+    selected_option = st.session_state.get("selected_preset_case", FREE_INPUT_OPTION)
+    if selected_option in cases_lookup:
+        selected_row = cases_lookup[selected_option]
+        for feature_name in FEATURE_NAMES:
+            st.session_state[f"input_{feature_name}"] = float(selected_row[feature_name])
+
+
+def render_app() -> None:
+    st.set_page_config(
+        page_title="SAD — Potabilidade da Água",
+        layout="wide",
+    )
+
+    st.title("SAD — Classificação de Potabilidade da Água")
+    st.markdown(
+        "Sistema de Apoio à Decisão para análise físico-química de amostras de água "
+        "comparando **Árvore de Decisão** e **Regressão Logística**."
+    )
+
+    if not DECISION_TREE_PATH.exists() or not LOGISTIC_REGRESSION_PATH.exists():
+        st.error(
+            "Modelos treinados não encontrados na pasta \`models/\`. "
+            "Execute \`uv run python src/train.py\` antes de iniciar a interface."
+        )
+        st.stop()
+
+    models = load_models()
+    cases_lookup = load_manual_cases()
+    initialize_input_state()
+
+    st.subheader("1. Seleção da Técnica de Classificação")
+    selected_model_name = st.radio(
+        "Método de Classificação:",
+        options=MODEL_OPTIONS,
+        horizontal=True,
+        key="selected_model",
+    )
+
+    st.subheader("2. Parâmetros Físico-Químicos da Amostra")
+    if cases_lookup:
+        dropdown_options = [FREE_INPUT_OPTION, *cases_lookup.keys()]
+        selected_case_label = st.selectbox(
+            "Carregar caso de teste do conjunto reservado (opcional):",
+            options=dropdown_options,
+            key="selected_preset_case",
+            on_change=apply_selected_case,
+            args=(cases_lookup,),
+        )
+    else:
+        selected_case_label = FREE_INPUT_OPTION
+
+    st.caption(
+        "Selecione um caso acima para preencher os campos rapidamente ou digite/edite "
+        "qualquer parâmetro manualmente. Os valores permanecem preservados ao alternar o modelo."
+    )
+
+    columns = st.columns(3)
+    current_inputs: dict[str, float] = {}
+
+    for index, feature in enumerate(FEATURES):
+        column = columns[index % 3]
+        state_key = f"input_{feature['key']}"
+        field_label = f"{feature['label']} [{feature['unit']}] — {feature['oms_label']}"
+
+        with column:
+            value = st.number_input(
+                label=field_label,
+                min_value=float(feature["min_val"]),
+                max_value=float(feature["max_val"]),
+                step=float(feature["step"]),
+                format="%.4f",
+                key=state_key,
+            )
+            current_inputs[feature["key"]] = float(value)
+
+    if selected_case_label in cases_lookup:
+        preset_row = cases_lookup[selected_case_label]
+        matches_preset = all(
+            np.isclose(current_inputs[name], float(preset_row[name]), atol=1e-4)
+            for name in FEATURE_NAMES
+        )
+        if matches_preset:
+            real_class = int(preset_row[TARGET_COLUMN])
+            real_text = "Potável (Classe 1)" if real_class == 1 else "Não Potável (Classe 0)"
+            st.caption(
+                f"Referência do caso selecionado (conjunto de teste): **{real_text}** "
+                "— exibido apenas para conferência visual (VP/FP/VN/FN); não é enviado ao modelo."
+            )
+        else:
+            st.caption("Valores ajustados manualmente a partir do caso selecionado.")
+
+    st.divider()
+    classify_clicked = st.button("Classificar", type="primary", width="stretch")
+
+    if classify_clicked:
+        pipeline = models[selected_model_name]
+        sample_df = pd.DataFrame([current_inputs], columns=FEATURE_NAMES)
+        predicted_class = int(pipeline.predict(sample_df)[0])
+        probabilities = pipeline.predict_proba(sample_df)[0]
+
+        st.session_state["last_classification"] = {
+            "model_name": selected_model_name,
+            "predicted_class": predicted_class,
+            "prob_non_potable": float(probabilities[0]),
+            "prob_potable": float(probabilities[1]),
+            "inputs_snapshot": dict(current_inputs),
+            "alerts": check_oms_alerts(current_inputs),
+        }
+
+    result = st.session_state.get("last_classification")
+    if result is not None:
+        is_stale = (
+            result["model_name"] != selected_model_name
+            or result["inputs_snapshot"] != current_inputs
+        )
+        if is_stale:
+            st.info(
+                f"Você alterou o método para **{selected_model_name}** ou editou algum parâmetro. "
+                "Clique em **Classificar** para atualizar o diagnóstico."
+            )
+        else:
+            st.subheader(f"3. Resultado da Análise — {result['model_name']}")
+            predicted_class = result["predicted_class"]
+            confidence = (
+                result["prob_potable"]
+                if predicted_class == 1
+                else result["prob_non_potable"]
+            )
+
+            if predicted_class == 1:
+                st.success(
+                    f"**Classificação Prevista: POTÁVEL (Classe 1)** — "
+                    f"Confiança do modelo: **{confidence * 100:.2f}%**"
+                )
+            else:
+                st.error(
+                    f"**Classificação Prevista: NÃO POTÁVEL (Classe 0)** — "
+                    f"Confiança do modelo: **{confidence * 100:.2f}%**"
+                )
+
+            metric_col1, metric_col2, metric_col3 = st.columns(3)
+            metric_col1.metric("Método Utilizado", result["model_name"])
+            metric_col2.metric(
+                "Probabilidade — Potável (1)",
+                f"{result['prob_potable'] * 100:.2f}%",
+            )
+            metric_col3.metric(
+                "Probabilidade — Não Potável (0)",
+                f"{result['prob_non_potable'] * 100:.2f}%",
+            )
+
+            st.markdown("#### Verificação de Faixas de Referência (OMS)")
+            alerts: list[str] = result["alerts"]
+            if not alerts:
+                st.info(
+                    "Todos os 9 parâmetros inseridos estão dentro das faixas de referência da OMS."
+                )
+            else:
+                st.warning(
+                    f"Foram identificados **{len(alerts)} parâmetro(s)** fora da faixa de "
+                    "referência individual da OMS:"
+                )
+                for alert in alerts:
+                    st.markdown(f"- {alert}")
+
+
+if __name__ == "__main__":
+    render_app()`,
+
+      "src/features.py": `"""Definição centralizada das 9 variáveis físico-químicas e faixas de referência (OMS)."""
+
+from typing import TypedDict
+
+
+class FeatureMetadata(TypedDict):
+    key: str
+    label: str
+    unit: str
+    min_val: float
+    max_val: float
+    default: float
+    step: float
+    oms_range: tuple[float, float]
+    oms_label: str
+
+
+TARGET_COLUMN = "Potability"
+
+FEATURES: list[FeatureMetadata] = [
+    {
+        "key": "ph",
+        "label": "pH (Equilíbrio Ácido-Base)",
+        "unit": "0–14",
+        "min_val": 0.0,
+        "max_val": 14.0,
+        "default": 7.0,
+        "step": 0.01,
+        "oms_range": (6.5, 8.5),
+        "oms_label": "OMS: 6,5 a 8,5",
+    },
+    {
+        "key": "Hardness",
+        "label": "Dureza (Hardness)",
+        "unit": "mg/L",
+        "min_val": 0.0,
+        "max_val": 1000.0,
+        "default": 196.0,
+        "step": 0.1,
+        "oms_range": (60.0, 300.0),
+        "oms_label": "OMS: 60 a 300 mg/L",
+    },
+    {
+        "key": "Solids",
+        "label": "Sólidos Dissolvidos (Solids)",
+        "unit": "ppm",
+        "min_val": 0.0,
+        "max_val": 100000.0,
+        "default": 500.0,
+        "step": 1.0,
+        "oms_range": (0.0, 1000.0),
+        "oms_label": "OMS: até 1.000 ppm",
+    },
+    {
+        "key": "Chloramines",
+        "label": "Cloraminas (Chloramines)",
+        "unit": "ppm",
+        "min_val": 0.0,
+        "max_val": 30.0,
+        "default": 3.5,
+        "step": 0.01,
+        "oms_range": (0.0, 4.0),
+        "oms_label": "OMS: até 4,0 ppm",
+    },
+    {
+        "key": "Sulfate",
+        "label": "Sulfato (Sulfate)",
+        "unit": "mg/L",
+        "min_val": 0.0,
+        "max_val": 1000.0,
+        "default": 240.0,
+        "step": 0.1,
+        "oms_range": (0.0, 250.0),
+        "oms_label": "OMS: até 250 mg/L",
+    },
+    {
+        "key": "Conductivity",
+        "label": "Condutividade (Conductivity)",
+        "unit": "μS/cm",
+        "min_val": 0.0,
+        "max_val": 2000.0,
+        "default": 350.0,
+        "step": 0.1,
+        "oms_range": (0.0, 400.0),
+        "oms_label": "OMS: até 400 μS/cm",
+    },
+    {
+        "key": "Organic_carbon",
+        "label": "Carbono Orgânico (Organic_carbon)",
+        "unit": "ppm",
+        "min_val": 0.0,
+        "max_val": 100.0,
+        "default": 2.0,
+        "step": 0.01,
+        "oms_range": (0.0, 4.0),
+        "oms_label": "EPA/OMS: até 4,0 ppm",
+    },
+    {
+        "key": "Trihalomethanes",
+        "label": "Trihalometanos (Trihalomethanes)",
+        "unit": "μg/L",
+        "min_val": 0.0,
+        "max_val": 500.0,
+        "default": 65.0,
+        "step": 0.1,
+        "oms_range": (0.0, 80.0),
+        "oms_label": "OMS: até 80 μg/L",
+    },
+    {
+        "key": "Turbidity",
+        "label": "Turbidez (Turbidity)",
+        "unit": "NTU",
+        "min_val": 0.0,
+        "max_val": 50.0,
+        "default": 3.5,
+        "step": 0.01,
+        "oms_range": (0.0, 5.0),
+        "oms_label": "OMS: até 5,0 NTU",
+    },
+]
+
+FEATURE_NAMES: list[str] = [feature["key"] for feature in FEATURES]
+
+
+def check_oms_alerts(sample_values: dict[str, float]) -> list[str]:
+    """Retorna alertas legíveis para cada parâmetro fora da faixa de referência (OMS)."""
+    alerts: list[str] = []
+    for feature in FEATURES:
+        key = feature["key"]
+        value = sample_values[key]
+        oms_min, oms_max = feature["oms_range"]
+        if value < oms_min or value > oms_max:
+            alerts.append(
+                f"{feature['label']}: {value:.2f} {feature['unit']} "
+                f"(fora da referência — {feature['oms_label']})"
+            )
+    return alerts`
+    };
+
+    const LOG_LINES = {};
+    for (const [file, content] of Object.entries(FILES)) {
+      const lines = content.split("\n");
+      const set = new Set();
+      lines.forEach((line, idx) => {
+        if (/\bprint\s*\(/.test(line)) set.add(idx + 1);
+      });
+      LOG_LINES[file] = set;
+    }
+
+    const FLOWS = [
+      {
+        id: "train",
+        title: "Treinamento & Anti-Leakage",
+        nodes: [
+          {
+            id: "T1",
+            col: 1,
+            row: 0,
+            type: "action",
+            label: "Iniciar run_training()",
+            file: "src/train.py",
+            lines: [105, 111],
+            detail: "Ponto de entrada do pipeline de treinamento. Recebe os caminhos padrão do CSV oficial, pasta models/ e arquivo de casos manuais, delegando a leitura inicial para load_and_validate_dataset()."
+          },
+          {
+            id: "T2",
+            col: 1,
+            row: 1,
+            type: "decision",
+            label: "CSV oficial existe?",
+            file: "src/train.py",
+            lines: [29, 36],
+            detail: "Verifica se data/water_potability.csv está presente no disco antes de tentar carregar o DataFrame com pandas."
+          },
+          {
+            id: "T2E",
+            col: 2,
+            row: 1,
+            type: "error",
+            label: "FileNotFoundError (Kaggle)",
+            file: "src/train.py",
+            lines: [31, 36],
+            detail: "Interrompe a execução imediatamente com instrução explícita para baixar o dataset oficial no Kaggle e salvá-lo em data/water_potability.csv."
+          },
+          {
+            id: "T3",
+            col: 1,
+            row: 2,
+            type: "decision",
+            label: "Colunas obrigatórias presentes?",
+            file: "src/train.py",
+            lines: [38, 47],
+            detail: "Confere se o CSV contém todas as 9 variáveis físico-químicas definidas em FEATURE_NAMES mais a coluna alvo Potability."
+          },
+          {
+            id: "T3E",
+            col: 2,
+            row: 2,
+            type: "error",
+            label: "ValueError (colunas ausentes)",
+            file: "src/train.py",
+            lines: [40, 45],
+            detail: "Rejeita CSVs incompletos listando em ordem alfabética exatamente quais colunas obrigatórias estão faltando."
+          },
+          {
+            id: "T4",
+            col: 1,
+            row: 3,
+            type: "action",
+            label: "Split estratificado 80/20",
+            file: "src/train.py",
+            lines: [113, 123],
+            detail: "Divide X e y em 80% treino e 20% teste mantendo a proporção de classes (stratify=y_data, random_state=42) ANTES de qualquer imputação ou escalonamento para evitar data leakage."
+          },
+          {
+            id: "T5",
+            col: 1,
+            row: 4,
+            type: "decision",
+            label: ">= 6 amostras sem NaN por classe?",
+            file: "src/train.py",
+            lines: [50, 67],
+            detail: "Filtra apenas linhas completas (dropna) no conjunto de teste e verifica se há pelo menos CASES_PER_CLASS (6) amostras de Potável (1) e Não Potável (0)."
+          },
+          {
+            id: "T5E",
+            col: 2,
+            row: 4,
+            type: "error",
+            label: "ValueError (casos insuficientes)",
+            file: "src/train.py",
+            lines: [63, 67],
+            detail: "Aborta se o conjunto de teste não tiver amostras completas suficientes para montar o conjunto equilibrado de 12 casos manuais."
+          },
+          {
+            id: "T6",
+            col: 1,
+            row: 5,
+            type: "action",
+            label: "Extrair 12 casos manuais",
+            file: "src/train.py",
+            lines: [69, 74, 125, 127],
+            detail: "Amostra 6 casos potáveis e 6 não potáveis do conjunto de teste (zero vazamento com o treino) e exporta para data/manual_test_cases.csv."
+          },
+          {
+            id: "T7",
+            col: 1,
+            row: 6,
+            type: "action",
+            label: "Treinar e exportar pipelines",
+            file: "src/train.py",
+            lines: [77, 102, 129, 140],
+            detail: "Constrói e ajusta dois pipelines scikit-learn no treino: Árvore de Decisão (SimpleImputer mediana + DecisionTree max_depth=5) e Regressão Logística (SimpleImputer + StandardScaler + LogisticRegression class_weight='balanced'), salvando ambos em models/*.joblib."
+          },
+          {
+            id: "T8",
+            col: 1,
+            row: 7,
+            type: "action",
+            label: "Logar resumo de amostras",
+            file: "src/train.py",
+            lines: [142, 144],
+            logLine: 142,
+            logText: "=== Treinamento Concluído (SAD Potabilidade da Água) ===\nTotal de amostras: 3276 | Treino: 2620 | Teste: 656\nCasos manuais salvos em: data/manual_test_cases.csv (12 linhas sem NaN)",
+            detail: "Imprime no terminal o cabeçalho de conclusão, a contagem total de amostras (treino vs. teste) e o caminho do arquivo de casos manuais gerado."
+          },
+          {
+            id: "T9",
+            col: 1,
+            row: 8,
+            type: "action",
+            label: "Avaliar e logar métricas",
+            file: "src/train.py",
+            lines: [146, 158],
+            logLine: 155,
+            logText: "[Árvore de Decisão] Acurácia: XX.XX% | Precisão: XX.XX% | Recall: XX.XX% | F-Score: XX.XX%\n[Regressão Logística] Acurácia: XX.XX% | Precisão: XX.XX% | Recall: XX.XX% | F-Score: XX.XX%",
+            detail: "Itera pelos dois pipelines treinados, gera predições sobre x_test e imprime Acurácia, Precisão, Recall e F-Score formatados."
+          }
+        ],
+        edges: [
+          { from: "T1", to: "T2" },
+          { from: "T2", to: "T2E", label: "Não" },
+          { from: "T2", to: "T3", label: "Sim" },
+          { from: "T3", to: "T3E", label: "Não" },
+          { from: "T3", to: "T4", label: "Sim" },
+          { from: "T4", to: "T5" },
+          { from: "T5", to: "T5E", label: "Não" },
+          { from: "T5", to: "T6", label: "Sim" },
+          { from: "T6", to: "T7" },
+          { from: "T7", to: "T8" },
+          { from: "T8", to: "T9" }
+        ]
+      },
+      {
+        id: "app_init",
+        title: "Inicialização da Interface",
+        nodes: [
+          {
+            id: "A1",
+            col: 1,
+            row: 0,
+            type: "action",
+            label: "Configurar página Streamlit",
+            file: "src/app.py",
+            lines: [66, 76],
+            detail: "Define o título e layout wide da aplicação Streamlit e renderiza o cabeçalho introdutório do SAD."
+          },
+          {
+            id: "A2",
+            col: 1,
+            row: 1,
+            type: "decision",
+            label: "Arquivos .joblib existem?",
+            file: "src/app.py",
+            lines: [78, 83],
+            detail: "Valida a existência de decision_tree.joblib e logistic_regression.joblib na pasta models/ antes de carregar os estimadores."
+          },
+          {
+            id: "A2E",
+            col: 2,
+            row: 1,
+            type: "error",
+            label: "st.error() + st.stop()",
+            file: "src/app.py",
+            lines: [79, 83],
+            detail: "Exibe alerta de erro na interface orientando o usuário a executar `uv run python src/train.py` e interrompe a renderização."
+          },
+          {
+            id: "A3",
+            col: 1,
+            row: 2,
+            type: "action",
+            label: "Carregar modelos em cache",
+            file: "src/app.py",
+            lines: [22, 28, 85, 85],
+            detail: "Usa @st.cache_resource para carregar os dois pipelines uma única vez na memória do servidor Streamlit."
+          },
+          {
+            id: "A4",
+            col: 1,
+            row: 3,
+            type: "decision",
+            label: "manual_test_cases.csv existe?",
+            file: "src/app.py",
+            lines: [31, 46, 86, 86],
+            detail: "Tenta ler os 12 casos de teste pré-selecionados do conjunto de teste para popular o dropdown opcional."
+          },
+          {
+            id: "A5",
+            col: 2,
+            row: 3,
+            type: "action",
+            label: "Somente entrada livre",
+            file: "src/app.py",
+            lines: [107, 108],
+            detail: "Caso o CSV de casos manuais não exista, oculta o dropdown e mantém selected_case_label como preenchimento manual livre."
+          },
+          {
+            id: "A4B",
+            col: 1,
+            row: 4,
+            type: "action",
+            label: "Exibir dropdown de casos",
+            file: "src/app.py",
+            lines: [98, 106],
+            detail: "Monta o st.selectbox com a opção livre e os 12 casos rotulados, associando apply_selected_case ao evento on_change."
+          },
+          {
+            id: "A6",
+            col: 1,
+            row: 5,
+            type: "action",
+            label: "Inicializar 9 inputs no estado",
+            file: "src/app.py",
+            lines: [49, 54, 87, 87],
+            detail: "Garante que todas as 9 chaves input_<feature> existam em st.session_state com seus valores padrão definidos em src/features.py."
+          },
+          {
+            id: "A7",
+            col: 1,
+            row: 6,
+            type: "decision",
+            label: "Caso preset selecionado?",
+            file: "src/app.py",
+            lines: [57, 63, 134, 148],
+            detail: "Quando um caso preset está ativo, compara os 9 valores atuais com a linha original do CSV para saber se o usuário manteve ou editou os parâmetros."
+          },
+          {
+            id: "A7S",
+            col: 2,
+            row: 6,
+            type: "action",
+            label: "Mostrar referência visual",
+            file: "src/app.py",
+            lines: [140, 146],
+            detail: "Exibe o rótulo real do caso (Potável/Não Potável) apenas como legenda de conferência visual, sem enviá-lo ao modelo."
+          },
+          {
+            id: "A8",
+            col: 1,
+            row: 7,
+            type: "action",
+            label: "Renderizar grid de inputs",
+            file: "src/app.py",
+            lines: [115, 132],
+            detail: "Distribui os 9 campos numéricos em 3 colunas com limites mínimo/máximo, passo e faixa de referência OMS no rótulo."
+          }
+        ],
+        edges: [
+          { from: "A1", to: "A2" },
+          { from: "A2", to: "A2E", label: "Não" },
+          { from: "A2", to: "A3", label: "Sim" },
+          { from: "A3", to: "A4" },
+          { from: "A4", to: "A5", label: "Não" },
+          { from: "A4", to: "A4B", label: "Sim" },
+          { from: "A4B", to: "A6" },
+          { from: "A5", to: "A6" },
+          { from: "A6", to: "A7" },
+          { from: "A7", to: "A7S", label: "Sim" },
+          { from: "A7", to: "A8", label: "Não" },
+          { from: "A7S", to: "A8" }
+        ]
+      },
+      {
+        id: "inference",
+        title: "Inferência & Alertas OMS",
+        nodes: [
+          {
+            id: "I1",
+            col: 1,
+            row: 0,
+            type: "decision",
+            label: "Botão Classificar clicado?",
+            file: "src/app.py",
+            lines: [151, 153],
+            detail: "Avalia se o usuário disparou uma nova classificação neste ciclo de rerun do Streamlit."
+          },
+          {
+            id: "I2",
+            col: 1,
+            row: 1,
+            type: "action",
+            label: "Rodar predict e predict_proba",
+            file: "src/app.py",
+            lines: [154, 166],
+            detail: "Monta um DataFrame de 1 linha na ordem exata de FEATURE_NAMES, executa o pipeline escolhido e salva classe, probabilidades, snapshot e alertas OMS em session_state['last_classification']."
+          },
+          {
+            id: "I3",
+            col: 2,
+            row: 1,
+            type: "decision",
+            label: "Existe resultado anterior?",
+            file: "src/app.py",
+            lines: [168, 169],
+            detail: "Se o botão não foi clicado agora, verifica se já há uma classificação armazenada no session_state para exibir."
+          },
+          {
+            id: "I4",
+            col: 1,
+            row: 2,
+            type: "decision",
+            label: "Modelo ou inputs alterados?",
+            file: "src/app.py",
+            lines: [170, 178],
+            detail: "Compara o snapshot salvo com o modelo e valores atuais nos campos para detectar resultados desatualizados (stale)."
+          },
+          {
+            id: "I4S",
+            col: 2,
+            row: 2,
+            type: "action",
+            label: "Pedir nova classificação",
+            file: "src/app.py",
+            lines: [174, 178],
+            detail: "Mostra st.info avisando que o método ou algum parâmetro mudou e solicitando clique em Classificar para atualizar o diagnóstico."
+          },
+          {
+            id: "I5",
+            col: 1,
+            row: 3,
+            type: "decision",
+            label: "predicted_class == 1?",
+            file: "src/app.py",
+            lines: [181, 197],
+            detail: "Ramifica a apresentação visual da predição e calcula a confiança do modelo com base na probabilidade da classe prevista."
+          },
+          {
+            id: "I5P",
+            col: 0,
+            row: 4,
+            type: "action",
+            label: "Exibir POTÁVEL (Classe 1)",
+            file: "src/app.py",
+            lines: [188, 192, 199, 208],
+            detail: "Renderiza banner verde de sucesso (st.success) com confiança e os 3 cards de métricas (método e probabilidades)."
+          },
+          {
+            id: "I5N",
+            col: 2,
+            row: 4,
+            type: "error",
+            label: "Exibir NÃO POTÁVEL (Classe 0)",
+            file: "src/app.py",
+            lines: [193, 208],
+            detail: "Renderiza banner vermelho (st.error) com confiança e os 3 cards de métricas (método e probabilidades)."
+          },
+          {
+            id: "I6",
+            col: 1,
+            row: 5,
+            type: "action",
+            label: "Validar faixas OMS",
+            file: "src/features.py",
+            lines: [125, 137],
+            detail: "check_oms_alerts() percorre todas as 9 features em FEATURES e verifica se cada valor está fora do intervalo oms_range (min, max)."
+          },
+          {
+            id: "I7",
+            col: 1,
+            row: 6,
+            type: "decision",
+            label: "Há parâmetros fora da OMS?",
+            file: "src/app.py",
+            lines: [210, 222],
+            detail: "Decide entre exibir mensagem de conformidade total ou listar individualmente cada parâmetro fora da faixa recomendada."
+          },
+          {
+            id: "I7OK",
+            col: 0,
+            row: 7,
+            type: "action",
+            label: "Conformidade total OMS",
+            file: "src/app.py",
+            lines: [212, 215],
+            detail: "Exibe st.info confirmando que todos os 9 parâmetros inseridos estão dentro das faixas de referência da OMS."
+          },
+          {
+            id: "I7W",
+            col: 2,
+            row: 7,
+            type: "error",
+            label: "Listar alertas por parâmetro",
+            file: "src/app.py",
+            lines: [216, 222],
+            detail: "Exibe st.warning com a contagem de desvios e renderiza um item em lista para cada alerta gerado."
+          }
+        ],
+        edges: [
+          { from: "I1", to: "I2", label: "Sim" },
+          { from: "I1", to: "I3", label: "Não" },
+          { from: "I2", to: "I4" },
+          { from: "I3", to: "I4", label: "Sim" },
+          { from: "I4", to: "I4S", label: "Sim" },
+          { from: "I4", to: "I5", label: "Não" },
+          { from: "I5", to: "I5P", label: "Sim" },
+          { from: "I5", to: "I5N", label: "Não" },
+          { from: "I5P", to: "I6" },
+          { from: "I5N", to: "I6" },
+          { from: "I6", to: "I7" },
+          { from: "I7", to: "I7OK", label: "Não" },
+          { from: "I7", to: "I7W", label: "Sim" }
+        ]
+      }
+    ];
+
+    const $ = (sel, ctx = document) => ctx.querySelector(sel);
+
+    const LAYOUT = {
+      colW: 244,
+      rowH: 106,
+      nodeW: 196,
+      nodeH: 64,
+      padX: 36,
+      padY: 20
+    };
+
+    const state = {
+      flowId: FLOWS[0].id,
+      nodeId: FLOWS[0].nodes[0].id,
+      file: FLOWS[0].nodes[0].file,
+      zoom: 1,
+      pan: { active: false, moved: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 }
+    };
+
+    function getFlow() {
+      return FLOWS.find(f => f.id === state.flowId);
+    }
+
+    function getNode(flow = getFlow()) {
+      return flow.nodes.find(n => n.id === state.nodeId) || flow.nodes[0];
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function highlightSyntax(line) {
+      const tokenRe = /(#.*$)|("(?:\\.|[^"\\])*")|('(?:\\.|[^'\\])*')|\b(from|import|def|class|return|if|elif|else|for|in|not|and|or|raise|with|as|True|False|None|is)\b|\b(print)\b/g;
+      let out = "";
+      let lastIdx = 0;
+      for (const m of line.matchAll(tokenRe)) {
+        if (m.index > lastIdx) {
+          out += escapeHtml(line.slice(lastIdx, m.index));
+        }
+        const text = escapeHtml(m[0]);
+        if (m[1]) out += `<span class="tok-com">${text}</span>`;
+        else if (m[2] || m[3]) out += `<span class="tok-str">${text}</span>`;
+        else if (m[4]) out += `<span class="tok-kw">${text}</span>`;
+        else if (m[5]) out += `<span class="tok-fn">${text}</span>`;
+        lastIdx = m.index + m[0].length;
+      }
+      if (lastIdx < line.length) {
+        out += escapeHtml(line.slice(lastIdx));
+      }
+      return out || " ";
+    }
+
+    function expandLineRanges(pairs) {
+      const set = new Set();
+      for (let i = 0; i < pairs.length; i += 2) {
+        const start = pairs[i];
+        const end = pairs[i + 1] ?? start;
+        for (let ln = start; ln <= end; ln++) set.add(ln);
+      }
+      return set;
+    }
+
+    function formatLineRanges(pairs) {
+      const parts = [];
+      for (let i = 0; i < pairs.length; i += 2) {
+        const start = pairs[i];
+        const end = pairs[i + 1] ?? start;
+        parts.push(start === end ? `L${start}` : `L${start}-L${end}`);
+      }
+      return parts.join(", ");
+    }
+
+    function nodeRect(node) {
+      const x = LAYOUT.padX + node.col * LAYOUT.colW;
+      const y = LAYOUT.padY + node.row * LAYOUT.rowH;
+      return {
+        x,
+        y,
+        w: LAYOUT.nodeW,
+        h: LAYOUT.nodeH,
+        cx: x + LAYOUT.nodeW / 2,
+        cy: y + LAYOUT.nodeH / 2
+      };
+    }
+
+    function roundedPath(pts, r = 10) {
+      if (pts.length < 2) return "";
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const prev = pts[i - 1];
+        const curr = pts[i];
+        const next = pts[i + 1];
+        const dx1 = curr.x - prev.x;
+        const dy1 = curr.y - prev.y;
+        const dx2 = next.x - curr.x;
+        const dy2 = next.y - curr.y;
+        const len1 = Math.hypot(dx1, dy1);
+        const len2 = Math.hypot(dx2, dy2);
+        const rad = Math.min(r, len1 / 2, len2 / 2);
+        if (rad < 0.5) {
+          d += ` L ${curr.x} ${curr.y}`;
+          continue;
+        }
+        const p1x = curr.x - (dx1 / len1) * rad;
+        const p1y = curr.y - (dy1 / len1) * rad;
+        const p2x = curr.x + (dx2 / len2) * rad;
+        const p2y = curr.y + (dy2 / len2) * rad;
+        d += ` L ${p1x} ${p1y} Q ${curr.x} ${curr.y} ${p2x} ${p2y}`;
+      }
+      const last = pts[pts.length - 1];
+      d += ` L ${last.x} ${last.y}`;
+      return d;
+    }
+
+    function computeEdgeRoute(a, b, nodes) {
+      const ra = nodeRect(a);
+      const rb = nodeRect(b);
+
+      if (a.row === b.row) {
+        const goingRight = b.col > a.col;
+        const start = { x: goingRight ? ra.x + ra.w : ra.x, y: ra.cy };
+        const end = { x: goingRight ? rb.x : rb.x + rb.w, y: rb.cy };
+        return {
+          pts: [start, end],
+          labelPos: { x: (start.x + end.x) / 2, y: start.y - 11 }
+        };
+      }
+
+      if (a.row > b.row) {
+        const corridorX = Math.max(ra.x + ra.w, rb.x + rb.w) + 36;
+        const pts = [
+          { x: ra.x + ra.w, y: ra.cy },
+          { x: corridorX, y: ra.cy },
+          { x: corridorX, y: rb.cy },
+          { x: rb.x + rb.w, y: rb.cy }
+        ];
+        return {
+          pts,
+          labelPos: { x: corridorX, y: (ra.cy + rb.cy) / 2 }
+        };
+      }
+
+      const start = { x: ra.cx, y: ra.y + ra.h };
+      const end = { x: rb.cx, y: rb.y };
+
+      if (a.col === b.col) {
+        const minRow = Math.min(a.row, b.row);
+        const maxRow = Math.max(a.row, b.row);
+        const blocked = nodes.some(
+          n => n.col === a.col && n.row > minRow && n.row < maxRow
+        );
+        if (blocked) {
+          const detourX = ra.x - 22;
+          const midY1 = start.y + 14;
+          const midY2 = end.y - 14;
+          return {
+            pts: [start, { x: start.x, y: midY1 }, { x: detourX, y: midY1 }, { x: detourX, y: midY2 }, { x: end.x, y: midY2 }, end],
+            labelPos: { x: detourX, y: (midY1 + midY2) / 2 }
+          };
+        }
+        return {
+          pts: [start, end],
+          labelPos: { x: start.x + 22, y: (start.y + end.y) / 2 }
+        };
+      }
+
+      const midY = start.y + (end.y - start.y) / 2;
+      return {
+        pts: [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end],
+        labelPos: { x: (start.x + end.x) / 2, y: midY - 10 }
+      };
+    }
+
+    function renderTopbar() {
+      const flow = getFlow();
+      const idx = flow.nodes.findIndex(n => n.id === state.nodeId);
+
+      $("#flow-tabs").innerHTML = FLOWS.map(
+        f => `<button type="button" class="tab-btn ${f.id === state.flowId ? "active" : ""}" data-flow-id="${f.id}">${escapeHtml(f.title)}</button>`
+      ).join("");
+
+      $("#step-counter").textContent = `${idx + 1}/${flow.nodes.length}`;
+      $("#btn-prev").disabled = idx <= 0;
+      $("#btn-next").disabled = idx >= flow.nodes.length - 1;
+      $("#btn-next-log").disabled = !flow.nodes.some(n => Boolean(n.logLine));
+    }
+
+    function renderFlowchart() {
+      const flow = getFlow();
+      const maxCol = Math.max(...flow.nodes.map(n => n.col));
+      const maxRow = Math.max(...flow.nodes.map(n => n.row));
+      const width = LAYOUT.padX * 2 + (maxCol + 1) * LAYOUT.colW + 40;
+      const height = LAYOUT.padY * 2 + (maxRow + 1) * LAYOUT.rowH;
+
+      const wrap = $("#flow-zoom-wrap");
+      const canvas = $("#flow-canvas");
+      wrap.style.width = `${width * state.zoom}px`;
+      wrap.style.height = `${height * state.zoom}px`;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      canvas.style.transform = `scale(${state.zoom})`;
+
+      const nodeMap = Object.fromEntries(flow.nodes.map(n => [n.id, n]));
+      const svgParts = [
+        `<defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4b576b"/>
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#3b82f6"/>
+          </marker>
+        </defs>`
+      ];
+
+      for (const edge of flow.edges) {
+        const a = nodeMap[edge.from];
+        const b = nodeMap[edge.to];
+        if (!a || !b) continue;
+        const isActive = edge.from === state.nodeId || edge.to === state.nodeId;
+        const route = computeEdgeRoute(a, b, flow.nodes);
+        const pathD = roundedPath(route.pts);
+        svgParts.push(
+          `<path class="flow-edge ${isActive ? "active-edge" : ""}" d="${pathD}" marker-end="url(#${isActive ? "arrow-active" : "arrow"})" />`
+        );
+        if (edge.label) {
+          const w = Math.max(28, edge.label.length * 7 + 12);
+          svgParts.push(
+            `<rect class="edge-label-bg ${isActive ? "active-edge-label" : ""}" x="${route.labelPos.x - w / 2}" y="${route.labelPos.y - 9}" width="${w}" height="18" rx="4" />`,
+            `<text class="edge-label-text ${isActive ? "active-edge-label" : ""}" x="${route.labelPos.x}" y="${route.labelPos.y}">${escapeHtml(edge.label)}</text>`
+          );
+        }
+      }
+
+      const nodesHtml = flow.nodes.map(node => {
+        const r = nodeRect(node);
+        const classes = ["flow-node", `type-${node.type}`];
+        if (node.logLine) classes.push("has-log");
+        if (node.id === state.nodeId) classes.push("selected");
+
+        const badges = [];
+        if (node.type === "decision") badges.push(`<span class="badge badge-dec">DEC</span>`);
+        if (node.type === "error") badges.push(`<span class="badge badge-err">ERR</span>`);
+        if (node.logLine) badges.push(`<span class="badge badge-log">LOG</span>`);
+
+        return `
+          <div class="${classes.join(" ")}" data-node-id="${node.id}" style="left:${r.x}px;top:${r.y}px;">
+            <div class="node-head">
+              <span class="node-id">${escapeHtml(node.id)}</span>
+              <div class="node-badges">${badges.join("")}</div>
+            </div>
+            <div class="node-label">${escapeHtml(node.label)}</div>
+          </div>
+        `;
+      }).join("");
+
+      canvas.innerHTML = `<svg id="flow-svg" width="${width}" height="${height}">${svgParts.join("")}</svg>${nodesHtml}`;
+      $("#zoom-reset").textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function renderCodeViewer(shouldScroll = false) {
+      const node = getNode();
+      const targetFile = node.file;
+
+      $("#file-tabs").innerHTML = Object.keys(FILES).map(file => {
+        const isActive = file === state.file;
+        const isTarget = file === targetFile;
+        return `
+          <button type="button" class="file-tab ${isActive ? "active" : ""} ${isTarget ? "has-target" : ""}" data-file="${escapeHtml(file)}" role="tab" aria-selected="${isActive}">
+            <span class="target-dot" aria-hidden="true"></span>
+            <span>${escapeHtml(file)}</span>
+          </button>
+        `;
+      }).join("");
+
+      const lines = FILES[state.file].split("\n");
+      const logSet = LOG_LINES[state.file] || new Set();
+      const hlSet = state.file === targetFile ? expandLineRanges(node.lines) : new Set();
+
+      $("#code-lines").innerHTML = lines.map((raw, idx) => {
+        const lineNum = idx + 1;
+        const isHl = hlSet.has(lineNum);
+        const isLog = logSet.has(lineNum);
+        let lineCls = "code-line";
+        if (isHl && isLog) lineCls += " hl-log";
+        else if (isHl) lineCls += " hl";
+
+        const logBadge = isLog ? `<span class="gutter-log">LOG</span>` : "";
+        return `
+          <div class="${lineCls}" data-line="${lineNum}">
+            <span class="code-gutter">${logBadge}<span>${lineNum}</span></span>
+            <span class="code-text">${highlightSyntax(raw)}</span>
+          </div>
+        `;
+      }).join("");
+
+      if (shouldScroll && state.file === targetFile && node.lines.length > 0) {
+        const firstLine = node.lines[0];
+        const targetEl = $(`#code-lines .code-line[data-line="${firstLine}"]`);
+        if (targetEl) {
+          targetEl.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
+    }
+
+    function renderBottomPanel() {
+      const flow = getFlow();
+      const node = getNode(flow);
+
+      $("#detail-title").textContent = `${node.id} — ${node.label}`;
+      $("#detail-file-tag").textContent = `${node.file} (${formatLineRanges(node.lines)})`;
+      $("#detail-body").textContent = node.detail;
+
+      const logEl = $("#detail-log");
+      if (node.logLine) {
+        logEl.className = "log-box has-log";
+        logEl.textContent = `L${node.logLine}: ${node.logText || ""}`;
+      } else {
+        logEl.className = "log-box";
+        logEl.textContent = "Nenhum log emitido neste passo.";
+      }
+
+      const outEdges = flow.edges.filter(e => e.from === node.id);
+      const transEl = $("#detail-transitions");
+      if (outEdges.length === 0) {
+        transEl.innerHTML = `<span class="empty-transitions">Fim deste ramo do fluxo.</span>`;
+      } else {
+        const nodeMap = Object.fromEntries(flow.nodes.map(n => [n.id, n]));
+        transEl.innerHTML = outEdges.map(edge => {
+          const target = nodeMap[edge.to];
+          const lbl = edge.label ? `<span class="trans-edge-lbl">${escapeHtml(edge.label)}</span>` : "";
+          return `
+            <button type="button" class="trans-btn" data-goto-node="${escapeHtml(edge.to)}">
+              ${lbl}
+              <span>${escapeHtml(target.id)} — ${escapeHtml(target.label)}</span>
+            </button>
+          `;
+        }).join("");
+      }
+    }
+
+    function renderAll(scrollCode = true) {
+      renderTopbar();
+      renderFlowchart();
+      renderCodeViewer(scrollCode);
+      renderBottomPanel();
+    }
+
+    function selectNode(nodeId) {
+      const flow = getFlow();
+      const target = flow.nodes.find(n => n.id === nodeId);
+      if (!target) return;
+      state.nodeId = target.id;
+      state.file = target.file;
+      renderAll(true);
+    }
+
+    function selectFlow(flowId) {
+      const targetFlow = FLOWS.find(f => f.id === flowId);
+      if (!targetFlow) return;
+      state.flowId = targetFlow.id;
+      state.nodeId = targetFlow.nodes[0].id;
+      state.file = targetFlow.nodes[0].file;
+      renderAll(true);
+    }
+
+    function stepNode(delta) {
+      const flow = getFlow();
+      const idx = flow.nodes.findIndex(n => n.id === state.nodeId);
+      const nextIdx = Math.max(0, Math.min(flow.nodes.length - 1, idx + delta));
+      if (nextIdx !== idx) selectNode(flow.nodes[nextIdx].id);
+    }
+
+    function jumpNextLog() {
+      const flow = getFlow();
+      const idx = flow.nodes.findIndex(n => n.id === state.nodeId);
+      for (let offset = 1; offset <= flow.nodes.length; offset++) {
+        const candidate = flow.nodes[(idx + offset) % flow.nodes.length];
+        if (candidate.logLine) {
+          selectNode(candidate.id);
+          return;
+        }
+      }
+    }
+
+    function setZoom(nextZoom) {
+      state.zoom = Math.max(0.55, Math.min(1.6, Math.round(nextZoom * 100) / 100));
+      renderFlowchart();
+    }
+
+    // Delegated click events
+    document.addEventListener("click", e => {
+      const flowTab = e.target.closest("[data-flow-id]");
+      if (flowTab) {
+        selectFlow(flowTab.dataset.flowId);
+        return;
+      }
+
+      const fileTab = e.target.closest("[data-file]");
+      if (fileTab) {
+        state.file = fileTab.dataset.file;
+        renderCodeViewer(false);
+        return;
+      }
+
+      const transBtn = e.target.closest("[data-goto-node]");
+      if (transBtn) {
+        selectNode(transBtn.dataset.gotoNode);
+        return;
+      }
+
+      if (e.target.closest("#btn-prev")) return stepNode(-1);
+      if (e.target.closest("#btn-next")) return stepNode(1);
+      if (e.target.closest("#btn-next-log")) return jumpNextLog();
+      if (e.target.closest("#zoom-out")) return setZoom(state.zoom - 0.15);
+      if (e.target.closest("#zoom-reset")) return setZoom(1);
+      if (e.target.closest("#zoom-in")) return setZoom(state.zoom + 0.15);
+    });
+
+    // Pan & node click with 5px threshold
+    const board = $("#flow-board");
+
+    board.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      state.pan.active = true;
+      state.pan.moved = false;
+      state.pan.startX = e.clientX;
+      state.pan.startY = e.clientY;
+      state.pan.scrollLeft = board.scrollLeft;
+      state.pan.scrollTop = board.scrollTop;
+      board.classList.add("grabbing");
+    });
+
+    window.addEventListener("pointermove", e => {
+      if (!state.pan.active) return;
+      const dx = e.clientX - state.pan.startX;
+      const dy = e.clientY - state.pan.startY;
+      if (Math.hypot(dx, dy) > 5) {
+        state.pan.moved = true;
+      }
+      if (state.pan.moved) {
+        board.scrollLeft = state.pan.scrollLeft - dx;
+        board.scrollTop = state.pan.scrollTop - dy;
+      }
+    });
+
+    window.addEventListener("pointerup", e => {
+      if (!state.pan.active) return;
+      const wasDrag = state.pan.moved;
+      state.pan.active = false;
+      board.classList.remove("grabbing");
+      if (!wasDrag) {
+        const nodeEl = e.target.closest("[data-node-id]");
+        if (nodeEl) selectNode(nodeEl.dataset.nodeId);
+      }
+    });
+
+    board.addEventListener("wheel", e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoom(state.zoom + delta);
+    }, { passive: false });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        stepNode(1);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        stepNode(-1);
+      }
+    });
+
+    renderAll(true);
+  </script>
+</body>
+</html>
+
